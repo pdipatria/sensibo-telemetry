@@ -34,3 +34,4 @@ build/
 
 ### Local mise credentials ###
 mise.local.toml
+.aider*

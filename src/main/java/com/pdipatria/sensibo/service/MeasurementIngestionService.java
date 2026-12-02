@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.Assert;
 
+import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 
@@ -45,5 +46,23 @@ public class MeasurementIngestionService {
             statement.setDouble(4, measurement.value());
             statement.setInt(5, seq);
         });
+    }
+
+    public List<Measurement> fetchMeasurements(String deviceId, Instant from, Instant to) {
+        StringBuilder sql = new StringBuilder("SELECT measurement_type, measured_at, value FROM measurement WHERE 1 = 1");
+        java.util.List<Object> parameters = new java.util.ArrayList<>();
+        if (from != null) {
+            sql.append(" AND measured_at >= ?");
+            parameters.add(java.sql.Timestamp.from(from));
+        }
+        if (to != null) {
+            sql.append(" AND measured_at <= ?");
+            parameters.add(java.sql.Timestamp.from(to));
+        }
+        sql.append(" ORDER BY measured_at, measurement_type");
+        return jdbc.query(sql.toString(), (rs, rowNum) -> new Measurement(
+                rs.getString("measurement_type"),
+                rs.getTimestamp("measured_at").toInstant(),
+                rs.getDouble("value")), parameters.toArray());
     }
 }

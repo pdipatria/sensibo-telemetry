@@ -207,6 +207,23 @@ available only in the `poll` profile. Pause state and runtime timestamps are kep
 configured devices. Execution history persists across restarts. Use `import` and `poll` separately;
 enabling both profiles fails startup.
 
+## Measurement chart API
+
+`GET /api/chart` returns an SVG chart with the `image/svg+xml` content type. The
+optional `from` and `to` parameters accept UTC dates (`yyyy-MM-dd`) or ISO-8601
+timestamps. `types` selects `TEMPERATURE`, `HUMIDITY`, or both. The optional
+numeric `sf` parameter controls smoothing: its default is `3`, which averages
+the current reading with the previous and following three readings; `sf=0`
+disables smoothing. A neighbor more than three minutes away is treated as the
+last valid reading, and readings beyond either end of the series repeat the
+current reading.
+
+For example:
+
+```sh
+curl 'http://127.0.0.1:8080/api/chart?from=2026-11-28&types=TEMPERATURE,HUMIDITY&sf=3'
+```
+
 ## Build and run an executable JAR
 
 From the project root, select JDK 21 and confirm that Maven uses it. On macOS:

@@ -1,0 +1,1 @@
+/Users/pdipatria/Library/DBeaverData/workspace6/AI/Scripts/sensibo-telemetry-stats.sql
