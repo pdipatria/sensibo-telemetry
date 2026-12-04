@@ -1,6 +1,7 @@
 package com.pdipatria.sensibo.web;
 
 import com.pdipatria.sensibo.service.SvgChartService;
+import com.pdipatria.sensibo.model.ChartDataPoint;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.HttpStatus;
@@ -33,20 +34,32 @@ public class ChartController {
             @RequestParam(required = false) String to,
             @RequestParam(required = false) String types,
             @RequestParam(required = false) Integer sf) {
-        if (sf != null && sf < 0) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "sf must be zero or greater");
-        }
+        ChartQuery query = resolveQuery(from, to, types, sf);
+        return ResponseEntity.ok().contentType(MediaType.parseMediaType("image/svg+xml"))
+                .body(charts.generateSvgChart(deviceId, query.from(), query.to(), query.types(), query.smoothFactor()));
+    }
+
+    @GetMapping(path = "/data", produces = MediaType.APPLICATION_JSON_VALUE)
+    public List<ChartDataPoint> chartData(
+            @RequestParam(required = false) String deviceId,
+            @RequestParam(required = false) String from,
+            @RequestParam(required = false) String to,
+            @RequestParam(required = false) String types,
+            @RequestParam(required = false) Integer sf) {
+        ChartQuery query = resolveQuery(from, to, types, sf);
+        return charts.fetchChartData(deviceId, query.from(), query.to(), query.types(), query.smoothFactor());
+    }
+
+    private ChartQuery resolveQuery(String from, String to, String types, Integer sf) {
+        if (sf != null && sf < 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "sf must be zero or greater");
         Instant requestedTo = parseInstant(to, true);
         Instant upperBound = requestedTo == null ? Instant.now() : requestedTo;
         Instant lowerBound = parseInstant(from, false);
-        if (lowerBound == null) {
-            lowerBound = upperBound.minus(java.time.Duration.ofDays(7));
-        }
+        if (lowerBound == null) lowerBound = upperBound.minus(java.time.Duration.ofDays(7));
         List<String> selectedTypes = types == null || types.isBlank()
                 ? List.of("TEMPERATURE", "HUMIDITY")
                 : Arrays.stream(types.split(",")).map(String::trim).toList();
-        return ResponseEntity.ok().contentType(MediaType.parseMediaType("image/svg+xml"))
-                .body(charts.generateSvgChart(deviceId, lowerBound, upperBound, selectedTypes, sf == null ? 3 : sf));
+        return new ChartQuery(lowerBound, upperBound, selectedTypes, sf == null ? 3 : sf);
     }
 
     private Instant parseInstant(String value, boolean endOfDate) {
@@ -64,4 +77,6 @@ public class ChartController {
             }
         }
     }
+
+    private record ChartQuery(Instant from, Instant to, List<String> types, int smoothFactor) {}
 }

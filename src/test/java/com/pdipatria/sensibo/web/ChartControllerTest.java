@@ -1,6 +1,7 @@
 package com.pdipatria.sensibo.web;
 
 import com.pdipatria.sensibo.service.SvgChartService;
+import com.pdipatria.sensibo.model.ChartDataPoint;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 
@@ -54,5 +55,19 @@ class ChartControllerTest {
         controller.chart(null, from.toString(), to.toString(), " ", 0);
 
         verify(charts).generateSvgChart(null, from, to, List.of("TEMPERATURE", "HUMIDITY"), 0);
+    }
+
+    @Test
+    void chartDataEndpointPassesFiltersAndDefaultSmoothFactorToService() {
+        Instant from = Instant.parse("2026-11-20T00:00:00Z");
+        Instant to = Instant.parse("2026-11-28T10:00:00Z");
+        var expected = List.of(new ChartDataPoint("TEMPERATURE", from, 16.0, 16.1));
+        when(charts.fetchChartData("device-one", from, to, List.of("TEMPERATURE", "HUMIDITY"), 3))
+                .thenReturn(expected);
+
+        var response = controller.chartData("device-one", from.toString(), to.toString(), " ", null);
+
+        assertEquals(expected, response);
+        verify(charts).fetchChartData("device-one", from, to, List.of("TEMPERATURE", "HUMIDITY"), 3);
     }
 }

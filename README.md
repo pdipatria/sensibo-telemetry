@@ -218,6 +218,13 @@ disables smoothing. A neighbor more than three minutes away is treated as the
 last valid reading, and readings beyond either end of the series repeat the
 current reading.
 
+The interactive chart is served at `/`. It fetches JSON from
+`GET /api/chart/data`, which accepts the same `from`, `to`, `types`, and `sf`
+parameters. Each result contains the original `value` and the smoothed
+`plottedValue` used to draw the chart. The page loads the pinned Plotly.js
+library from its CDN, so browsers need network access to that CDN to render the
+interactive chart.
+
 For example:
 
 ```sh
