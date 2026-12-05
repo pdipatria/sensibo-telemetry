@@ -13,9 +13,13 @@
     <header>
         <h1>Temperature / Humidity</h1>
         <p>Explore measurements over time. Hover over the chart to inspect readings.</p>
+        <p><a href="/comparison.html">Compare with a nearby ARPAV weather station</a></p>
     </header>
 
     <form id="chart-filters">
+        <label>Device / station
+            <select id="deviceId" name="deviceId" required></select>
+        </label>
         <label>From <input id="from" name="from" type="datetime-local" required></label>
         <label>To <input id="to" name="to" type="datetime-local" required></label>
         <fieldset>

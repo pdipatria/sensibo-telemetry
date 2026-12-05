@@ -60,6 +60,10 @@ public class SvgChartService {
         return List.copyOf(result);
     }
 
+    public List<String> findDistinctDeviceIds() {
+        return measurementIngestionService.findDistinctDeviceIds();
+    }
+
     private List<String> normalizeTypes(List<String> types) {
         var selectedTypes = types == null || types.isEmpty()
                 ? List.of("TEMPERATURE", "HUMIDITY")

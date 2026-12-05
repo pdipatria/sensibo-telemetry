@@ -17,15 +17,25 @@ public class StubSensiboServer implements AutoCloseable {
     private final HttpServer server;
     public volatile int status = 200;
     public volatile String body = SUCCESS;
+    public volatile String locationBody = """
+        {"status":"success","result":{"location":{"latLon":[45.4268174,11.8443765]}}}
+        """;
     public volatile URI lastRequest;
+    public volatile URI lastMeasurementRequest;
     public final AtomicInteger requests = new AtomicInteger();
 
     public StubSensiboServer() throws IOException {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/", exchange -> {
             lastRequest = exchange.getRequestURI();
+            if (exchange.getRequestURI().getPath().endsWith("/historicalMeasurements")) {
+                lastMeasurementRequest = exchange.getRequestURI();
+            }
             requests.incrementAndGet();
-            byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+            String responseBody = exchange.getRequestURI().getRawQuery() != null
+                    && exchange.getRequestURI().getRawQuery().contains("fields=location")
+                    ? locationBody : body;
+            byte[] bytes = responseBody.getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().set("Content-Type", "application/json");
             exchange.sendResponseHeaders(status, bytes.length);
             try (var output = exchange.getResponseBody()) {

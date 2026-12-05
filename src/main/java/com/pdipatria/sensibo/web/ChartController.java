@@ -50,6 +50,11 @@ public class ChartController {
         return charts.fetchChartData(deviceId, query.from(), query.to(), query.types(), query.smoothFactor());
     }
 
+    @GetMapping(path = "/devices", produces = MediaType.APPLICATION_JSON_VALUE)
+    public List<String> devices() {
+        return charts.findDistinctDeviceIds();
+    }
+
     private ChartQuery resolveQuery(String from, String to, String types, Integer sf) {
         if (sf != null && sf < 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "sf must be zero or greater");
         Instant requestedTo = parseInstant(to, true);

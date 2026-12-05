@@ -43,14 +43,18 @@ class OneShotImportTest extends PostgresIntegrationTest {
 
     @Test
     void startupImportsOnceAndRerunIsIdempotentAndApiFailureDoesNotWrite() {
-        assertEquals(1, SERVER.requests.get());
-        assertEquals("/api/v2/pods/test-device/historicalMeasurements", SERVER.lastRequest.getPath());
+        assertEquals(2, SERVER.requests.get());
+        assertEquals("/api/v2/pods/test-device/historicalMeasurements", SERVER.lastMeasurementRequest.getPath());
+        assertEquals(45.4268174, jdbc.queryForObject(
+                "SELECT latitude FROM device_info WHERE device_id = 'test-device'", Double.class));
+        assertEquals(11.8443765, jdbc.queryForObject(
+                "SELECT longitude FROM device_info WHERE device_id = 'test-device'", Double.class));
         assertEquals(2, count());
         assertEquals(2, jdbc.queryForObject(
                 "SELECT count(*) FROM measurement WHERE device_id = 'test-device'", Integer.class));
 
         importer.run(new DefaultApplicationArguments());
-        assertEquals(2, SERVER.requests.get());
+        assertEquals(3, SERVER.requests.get());
         assertEquals(2, count());
 
         SERVER.status = 401;
@@ -73,6 +77,6 @@ class OneShotImportTest extends PostgresIntegrationTest {
     }
 
     private int count() {
-        return jdbc.queryForObject("SELECT count(*) FROM measurement", Integer.class);
+        return jdbc.queryForObject("SELECT count(*) FROM measurement WHERE device_id = 'test-device'", Integer.class);
     }
 }

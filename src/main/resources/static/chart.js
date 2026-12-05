@@ -84,6 +84,12 @@ async function loadChart(event) {
     const button = form.querySelector("button");
     const selectedTypes = [...form.querySelectorAll("input[name='type']:checked")].map(input => input.value);
     const sf = Number(document.querySelector("#sf").value);
+    const deviceId = document.querySelector("#deviceId").value;
+    if (!deviceId) {
+        status.textContent = "No device or weather station has stored measurements yet.";
+        status.className = "error";
+        return;
+    }
     if (selectedTypes.length === 0) {
         status.textContent = "Select at least one measurement type.";
         status.className = "error";
@@ -99,7 +105,8 @@ async function loadChart(event) {
         from: new Date(document.querySelector("#from").value).toISOString(),
         to: new Date(document.querySelector("#to").value).toISOString(),
         types: selectedTypes.join(","),
-        sf: String(sf)
+        sf: String(sf),
+        deviceId
     });
     button.disabled = true;
     status.className = "";
@@ -183,6 +190,33 @@ async function loadChart(event) {
     }
 }
 
-setDefaultRange();
 form.addEventListener("submit", loadChart);
-loadChart(new Event("submit", { cancelable: true }));
+
+async function initializeChart() {
+    setDefaultRange();
+    const select = document.querySelector("#deviceId");
+    select.disabled = true;
+    status.textContent = "Loading available devices and stations…";
+    try {
+        const response = await fetch("/api/chart/devices");
+        if (!response.ok) throw new Error(`Device list request failed (${response.status}).`);
+        const deviceIds = await response.json();
+        select.replaceChildren(...deviceIds.map(deviceId => {
+            const option = document.createElement("option");
+            option.value = deviceId;
+            option.textContent = deviceId;
+            return option;
+        }));
+        if (deviceIds.length === 0) {
+            status.textContent = "No device or weather station has stored measurements yet.";
+            return;
+        }
+        select.disabled = false;
+        await loadChart(new Event("submit", { cancelable: true }));
+    } catch (error) {
+        status.textContent = error.message || "Unable to load available devices and stations.";
+        status.className = "error";
+    }
+}
+
+initializeChart();

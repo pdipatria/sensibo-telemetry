@@ -89,9 +89,10 @@ reasons are controlled descriptions without credentials or raw response bodies.
 The V2 migration adds nullable `measurement.import_seq_num` with a composite foreign
 key to execution history. Existing readings remain null until imported again.
 
-Measurements retain the unique device/type/timestamp constraint. On conflict,
-only the execution number changes; the first stored measurement value is retained.
-Timestamps use PostgreSQL `TIMESTAMP WITH TIME ZONE` and UTC JDBC values.
+Measurements retain the unique device/type/timestamp constraint. Re-imports
+refresh the stored value and execution number. Public weather observations share
+the table and leave the import execution number null. Timestamps use PostgreSQL
+`TIMESTAMP WITH TIME ZONE` and UTC JDBC values.
 
 Run one importing application process per database/account configuration. Sequence
 allocation assumes a single process. Database outages can prevent recording an
@@ -230,6 +231,36 @@ For example:
 ```sh
 curl 'http://127.0.0.1:8080/api/chart?from=2026-11-28&types=TEMPERATURE,HUMIDITY&sf=3'
 ```
+
+## Public weather station comparison
+
+The interactive comparison page is available at `/comparison.html` and is
+linked from the main chart. It compares a configured Sensibo device with the
+nearest ARPAV `METEO` station in Veneto on one timeline. The station is selected
+by distance from the device coordinates stored in `device_info`. Public station
+measurements are stored in the existing `measurement` table using a namespaced
+identifier such as `ARPAV:234`; humidity is included only when that station
+reports it. The `device_info.source_type` column identifies each record's source:
+`SENSIBO` for configured devices and `ARPAV` for discovered weather stations.
+The selected ARPAV station metadata and coordinates are recorded during startup
+before its observations are fetched. To avoid comparing against a distant Veneto station for a device
+outside ARPAV's region, discovery is limited to 100 km by default; override it
+with `weather.max-station-distance-km` if required.
+
+The `poll` profile refreshes the station XML feed every 15 minutes and stores
+the available observations idempotently. Observation cadence varies by
+station: the live Padova XML currently reports a 30-minute sensor frequency.
+ARPAV feeds contain a rolling window of preliminary observations; running the
+poll profile keeps those readings in the database. The `import` profile performs
+a one-time station refresh during startup. ARPAV timestamps are parsed as
+Italian standard time (UTC+1), and the original observation instants are
+retained for the comparison.
+
+`GET /api/weather/comparison/data` accepts the same `deviceId`, `from`, `to`,
+`types`, and `sf` filters as the chart data API. It returns the closest station
+metadata and both data series. Public weather access is isolated behind
+`PublicWeatherStationProvider`; a Meteostat adapter can be added independently
+later. ARPAV data is provided under CC BY 4.0.
 
 ## Build and run an executable JAR
 
