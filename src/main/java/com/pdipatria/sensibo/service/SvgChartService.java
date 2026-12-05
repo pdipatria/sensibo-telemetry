@@ -3,6 +3,7 @@ package com.pdipatria.sensibo.service;
 import org.springframework.stereotype.Service;
 
 import com.pdipatria.sensibo.model.Measurement;
+import com.pdipatria.sensibo.model.ChartDataPoint;
 
 import java.time.Instant;                                                                                                                                                                               
 import java.time.Duration;
@@ -27,24 +28,50 @@ public class SvgChartService {
     }
 
     public String generateSvgChart(String deviceId, Instant from, Instant to, List<String> types, int smoothFactor) {
+        var chartData = fetchChartData(deviceId, from, to, types, smoothFactor);
+        var plottedMeasurements = chartData.stream()
+                .map(point -> new Measurement(point.type(), point.time(), point.plottedValue()))
+                .toList();
+        return generateSvg(plottedMeasurements);
+    }
+
+    public List<ChartDataPoint> fetchChartData(String deviceId, Instant from, Instant to,
+                                              List<String> types, int smoothFactor) {
         if (smoothFactor < 0) throw new IllegalArgumentException("Smooth factor must be zero or greater");
+        var selectedTypes = normalizeTypes(types);
+        var measurements = measurementIngestionService.fetchMeasurements(deviceId, from, to);
+        var filteredMeasurements = measurements.stream()
+                .filter(measurement -> selectedTypes.contains(measurement.type()))
+                .filter(measurement -> measurement.time() != null && Double.isFinite(measurement.value()))
+                .toList();
+        var result = new java.util.ArrayList<ChartDataPoint>();
+        for (String type : selectedTypes) {
+            var series = filteredMeasurements.stream()
+                    .filter(measurement -> type.equals(measurement.type()))
+                    .sorted(java.util.Comparator.comparing(Measurement::time))
+                    .toList();
+            var plotted = smooth(series, smoothFactor);
+            for (int i = 0; i < series.size(); i++) {
+                Measurement raw = series.get(i);
+                result.add(new ChartDataPoint(type, raw.time(), raw.value(), plotted.get(i).value()));
+            }
+        }
+        result.sort(java.util.Comparator.comparing(ChartDataPoint::time).thenComparing(ChartDataPoint::type));
+        return List.copyOf(result);
+    }
+
+    public List<String> findDistinctDeviceIds() {
+        return measurementIngestionService.findDistinctDeviceIds();
+    }
+
+    private List<String> normalizeTypes(List<String> types) {
         var selectedTypes = types == null || types.isEmpty()
                 ? List.of("TEMPERATURE", "HUMIDITY")
                 : types.stream().map(type -> type.trim().toUpperCase()).distinct().toList();
         if (selectedTypes.stream().anyMatch(type -> !type.equals("TEMPERATURE") && !type.equals("HUMIDITY"))) {
             throw new IllegalArgumentException("Supported measurement types are TEMPERATURE and HUMIDITY");
         }
-        var measurements = measurementIngestionService.fetchMeasurements(deviceId, from, to);                                                                                                           
-        var filteredMeasurements = measurements.stream()                                                                                                                                                
-                .filter(measurement -> selectedTypes.contains(measurement.type()))
-                .toList();                                                                                                                                                                              
-        var temperature = filteredMeasurements.stream().filter(m -> "TEMPERATURE".equals(m.type())).toList();
-        var humidity = filteredMeasurements.stream().filter(m -> "HUMIDITY".equals(m.type())).toList();
-        var smoothed = new java.util.ArrayList<Measurement>();
-        smoothed.addAll(smooth(temperature, smoothFactor));
-        smoothed.addAll(smooth(humidity, smoothFactor));
-        smoothed.sort(java.util.Comparator.comparing(Measurement::time).thenComparing(Measurement::type));
-        return generateSvg(smoothed, selectedTypes);
+        return selectedTypes;
     }                                                                                                                                                                                                   
 
     List<Measurement> smooth(List<Measurement> measurements, int smoothFactor) {
@@ -86,7 +113,7 @@ public class SvgChartService {
         return sum;
     }
                                                                                                                                                                                                         
-    private String generateSvg(List<Measurement> measurements, List<String> selectedTypes) {
+    private String generateSvg(List<Measurement> measurements) {
         final int width = 800, height = 420, left = 90, right = 90, top = 45, bottom = 55;
         var points = measurements.stream().filter(m -> m.time() != null && Double.isFinite(m.value())).toList();
         if (points.isEmpty()) return "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"800\" height=\"420\" viewBox=\"0 0 800 420\"><text x=\"400\" y=\"210\" text-anchor=\"middle\">No measurements</text></svg>";

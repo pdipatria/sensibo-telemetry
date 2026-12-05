@@ -140,6 +140,24 @@ class SvgChartServiceTest {
         assertTrue(svg.contains("fill=\"#2673c9\">54.0%</text>"));
     }
 
+    @Test
+    void chartDataKeepsRawAndSmoothedValuesTogether() {
+        var ingestion = mock(MeasurementIngestionService.class);
+        Instant start = Instant.parse("2026-11-28T08:30:00Z");
+        when(ingestion.fetchMeasurements(null, null, null)).thenReturn(List.of(
+                new Measurement("TEMPERATURE", start, 10.0),
+                new Measurement("TEMPERATURE", start.plusSeconds(60), 12.0),
+                new Measurement("TEMPERATURE", start.plusSeconds(120), 14.0)));
+
+        var data = new SvgChartService(ingestion).fetchChartData(null, null, null, List.of("TEMPERATURE"), 1);
+
+        assertEquals(3, data.size());
+        assertEquals(12.0, data.get(1).value(), 1e-9);
+        assertEquals(12.0, data.get(1).plottedValue(), 1e-9);
+        assertEquals(start.plusSeconds(60), data.get(1).time());
+        assertEquals("TEMPERATURE", data.get(1).type());
+    }
+
     private int occurrences(String value, String token) {
         return (value.length() - value.replace(token, "").length()) / token.length();
     }

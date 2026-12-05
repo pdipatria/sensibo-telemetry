@@ -1,0 +1,2 @@
+ALTER TABLE device_info
+    ADD COLUMN source_type TEXT NOT NULL DEFAULT 'SENSIBO';

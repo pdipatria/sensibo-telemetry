@@ -1,6 +1,7 @@
 package com.pdipatria.sensibo.client;
 
 import com.pdipatria.sensibo.model.SensiboResponse;
+import com.pdipatria.sensibo.model.SensiboLocationResponse;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
@@ -65,6 +66,39 @@ public class SensiboClient {
             throw new IllegalStateException("Sensibo request interrupted");
         } catch (IOException ex) {
             throw new IllegalStateException("Sensibo request failed due to a network error or timeout");
+        }
+    }
+
+    public SensiboLocationResponse fetchDeviceLocation(String deviceId) {
+        var uri = UriComponentsBuilder.fromUriString(baseUrl)
+                .pathSegment("pods", "{deviceId}")
+                .queryParam("fields", "location")
+                .encode().buildAndExpand(deviceId).toUri();
+        var request = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(30))
+                .header("X-Api-Key", apiKey)
+                .header("Accept", "application/json").GET().build();
+        try (var http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10))
+                .followRedirects(HttpClient.Redirect.NEVER).build()) {
+            var response = http.send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() != 200) {
+                throw new IllegalStateException("Sensibo location request failed (HTTP " + response.statusCode() + ")");
+            }
+            SensiboLocationResponse result;
+            try {
+                result = mapper.readValue(response.body(), SensiboLocationResponse.class);
+            } catch (RuntimeException ex) {
+                throw new IllegalStateException("Sensibo returned invalid device location JSON");
+            }
+            if (result == null || !"success".equals(result.status()) || result.result() == null
+                    || result.result().location() == null || result.result().location().latLon() == null) {
+                throw new IllegalStateException("Sensibo returned an unsuccessful or incomplete device location response");
+            }
+            return result;
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Sensibo location request interrupted");
+        } catch (IOException ex) {
+            throw new IllegalStateException("Sensibo location request failed due to a network error or timeout");
         }
     }
 }
