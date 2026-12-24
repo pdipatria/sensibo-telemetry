@@ -1,0 +1,21 @@
+services:
+  ngrok:
+    image: ngrok/ngrok:3
+    depends_on:
+      - app
+    environment:
+      NGROK_AUTHTOKEN: ${NGROK_AUTHTOKEN:?Set your ngrok agent token}
+    command: ["http", "http://app:8080", "--traffic-policy-file=/policy.yml", "--log=stdout"]
+    configs:
+      - source: policy
+        target: /policy.yml
+
+configs:
+  policy:
+    content: |
+      on_http_request:
+        - actions:
+            - type: basic-auth
+              config:
+                credentials:
+                  - 'sensibo:${NGROK_PASSWORD:?Set a random hexadecimal tunnel password}'

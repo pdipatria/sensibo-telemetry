@@ -1,0 +1,24 @@
+# Linux only. Apply after compose.ngrok.yaml when PostgreSQL is on this host
+# and connections from the Docker bridge cannot reach it.
+services:
+  app:
+    network_mode: host
+    extra_hosts: !reset []
+    ports: !reset []
+    environment:
+      SERVER_ADDRESS: ${SENSIBO_CONTROL_ADDRESS:-127.0.0.1}
+      SERVER_PORT: "${SENSIBO_CONTROL_PORT:-8080}"
+      SENSIBO_DB_URL: ${SENSIBO_DB_URL:-jdbc:postgresql://127.0.0.1:5432/sensibo}
+  ngrok:
+    network_mode: host
+    command: ["http", "http://${SENSIBO_CONTROL_ADDRESS:-127.0.0.1}:${SENSIBO_CONTROL_PORT:-8080}", "--traffic-policy-file=/policy.yml", "--log=stdout", "--config=/agent.yml"]
+    configs:
+      - source: agent
+        target: /agent.yml
+
+configs:
+  agent:
+    content: |
+      version: "3"
+      agent:
+        web_addr: 127.0.0.1:4040

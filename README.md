@@ -4,6 +4,102 @@ Java 21 / Spring Boot application. Stores historical temperature and humidity
 readings using Spring JDBC and PostgreSQL, with opt-in one-shot import and
 scheduled polling modes. Polling mode includes a local start/stop/status API.
 
+## Docker with standalone PostgreSQL
+
+Use Docker Compose v2.23.1 or newer. The image builds from source with Java 21
+and runs as a non-root user. PostgreSQL stays external. The existing Flyway
+migrations run against the selected database on startup.
+
+Use `mise exec --` as below to pass your existing `mise.local.toml` settings.
+Alternatively, omit that prefix and provide the variables in your shell or
+a gitignored `.env` file. Shell variables take precedence over `.env`.
+
+- Keep the existing `SENSIBO_DB_URL` for a remote database.
+- If PostgreSQL runs on the Docker host, replace `localhost` in the JDBC URL
+  with `host.docker.internal` for Docker runs. For example, prefix the Docker
+  command with `mise exec -- env SENSIBO_DB_URL=jdbc:postgresql://host.docker.internal:5432/sensibo`.
+  PostgreSQL must listen on a reachable interface and permit the container
+  network for this database and role. Compose uses this host URL when the
+  variable is unset. The project’s mise defaults explicitly set localhost.
+
+Build once and rebuild after source changes. Choose one startup command.
+
+```sh
+mise exec -- docker compose build app
+
+# Web pages and chart API without polling
+mise exec -- docker compose up -d app
+
+# Web pages, scheduled polling and polling controls
+mise exec -- env SPRING_PROFILES_ACTIVE=poll docker compose up -d app
+
+# One-shot import without HTTP or ngrok
+mise exec -- docker compose run --rm -e SPRING_PROFILES_ACTIVE=import app
+```
+
+The web modes publish http://127.0.0.1:8080/ on the host. Compose uses
+`SENSIBO_CONTROL_PORT` for the host port and keeps port 8080 inside Docker.
+Use `docker compose logs -f app` to inspect startup and `docker compose down`
+to stop local services. A one-shot run leaves any existing poller running.
+Stop it first to avoid concurrent imports.
+
+### Optional HTTPS tunnel
+
+Set `NGROK_AUTHTOKEN` to your ngrok agent token and `NGROK_PASSWORD` to a
+separate random password (generate one with `openssl rand -hex 24`) in
+`.env` or your shell. Keep both private. The ngrok service receives no
+database or Sensibo credentials.
+
+```sh
+mise exec -- docker compose -f compose.yaml -f compose.ngrok.yaml up -d
+docker compose -f compose.yaml -f compose.ngrok.yaml logs -f ngrok
+```
+
+For polling, insert `env SPRING_PROFILES_ACTIVE=poll` after `mise exec --`
+in the startup command. Open the HTTPS URL printed in the ngrok logs and
+sign in as `sensibo` with your tunnel password. The same login covers
+`/`, `/comparison.html`, and all API paths, including start and stop
+controls in polling mode. Share credentials only with trusted operators.
+Local loopback access bypasses ngrok authentication.
+
+```sh
+# Replace the hostname and enter the tunnel password when prompted
+curl -u sensibo https://YOUR-NGROK-HOST/api/chart/devices
+
+# Stop both services and close the tunnel
+docker compose -f compose.yaml -f compose.ngrok.yaml down
+```
+
+### Linux host networking for local PostgreSQL
+
+If the host can reach PostgreSQL but the Docker bridge times out, use this
+variant for polling with ngrok. Both containers share the host network and
+can access host services. The ngrok inspector stays on loopback. Java binds
+to `SENSIBO_CONTROL_ADDRESS` (default `127.0.0.1`) and ngrok forwards to
+that same address. For LAN access, set this to the host's specific LAN IPv4
+address in `mise.local.toml` and run `sensibo_compose up -d` again. Use
+that address instead of localhost for direct access. Direct HTTP bypasses
+ngrok authentication, including for polling controls. Restrict inbound
+access to trusted clients with the host firewall.
+Keep the configured host JDBC URL. Choose an unused `SENSIBO_CONTROL_PORT`
+and leave port 4040 available for the inspector.
+
+```sh
+sensibo_compose() {
+  mise exec -- env SPRING_PROFILES_ACTIVE=poll docker compose \
+    -f compose.yaml -f compose.ngrok.yaml -f compose.linux-host.yaml "$@"
+}
+sensibo_compose up -d
+sensibo_compose ps -a
+sensibo_compose logs --tail 50 app ngrok
+# To stop both services
+sensibo_compose down
+```
+
+Use the same three files for subsequent updates. If ngrok reports
+`ERR_NGROK_8012`, check the app status and startup logs first. A failed
+database connection can cause Java to exit while ngrok stays running.
+
 ## Configuration
 
 ### Using mise (recommended for local development)
